@@ -171,11 +171,66 @@ class PPTXBuilder:
             p.font.color.rgb = RGBColor(r, g, b)
 
     def _resolve_font(self, original_font: str) -> str:
-        """Resolve font name with fallback chain."""
-        # Try original font first
-        # In real implementation, would check if font is available
+        """Resolve font name with intelligent fallback chain."""
+        if not original_font:
+            return self.config.fonts.fallback_chain[0]
         
-        # Apply fallback chain
+        # Common font mappings (PDF names -> Windows/Office names)
+        font_mappings = {
+            # Serif fonts
+            "Times-Roman": "Times New Roman",
+            "Times-Bold": "Times New Roman",
+            "Times-Italic": "Times New Roman",
+            "Times-BoldItalic": "Times New Roman",
+            "TimesNewRoman": "Times New Roman",
+            
+            # Sans-serif fonts
+            "Helvetica": "Arial",
+            "Helvetica-Bold": "Arial",
+            "Helvetica-Oblique": "Arial",
+            "Helvetica-BoldOblique": "Arial",
+            "Arial": "Arial",
+            "ArialMT": "Arial",
+            
+            # Monospace fonts
+            "Courier": "Courier New",
+            "Courier-Bold": "Courier New",
+            "Courier-Oblique": "Courier New",
+            "Courier-BoldOblique": "Courier New",
+            "CourierNew": "Courier New",
+            
+            # CJK fonts
+            "SimSun": "SimSun",
+            "宋体": "SimSun",
+            "SimHei": "SimHei",
+            "黑体": "SimHei",
+            "MicrosoftYaHei": "Microsoft YaHei",
+            "微软雅黑": "Microsoft YaHei",
+            "PingFang-SC": "Microsoft YaHei",
+            "PingFang-TC": "Microsoft YaHei",
+        }
+        
+        # Check mappings first
+        if original_font in font_mappings:
+            return font_mappings[original_font]
+        
+        # Check if font name contains known keywords
+        font_lower = original_font.lower()
+        
+        if "times" in font_lower or "serif" in font_lower:
+            return "Times New Roman"
+        if "helvetica" in font_lower or "arial" in font_lower:
+            return "Arial"
+        if "courier" in font_lower or "mono" in font_lower:
+            return "Courier New"
+        if "song" in font_lower or "宋" in original_font:
+            return "SimSun"
+        if "hei" in font_lower or "黑" in original_font:
+            return "SimHei"
+        if "yahei" in font_lower or "雅黑" in original_font:
+            return "Microsoft YaHei"
+        
+        # Use fallback chain
         for font in self.config.fonts.fallback_chain:
             return font
         
@@ -249,11 +304,39 @@ class PPTXBuilder:
     def _add_hyperlink(
         self, slide, hyperlink: HyperlinkBlock, page_content: PageContent
     ) -> None:
-        """Add a hyperlink to the slide."""
-        # Hyperlinks are typically attached to shapes/text
-        # This is a simplified implementation
-        # In real implementation, would find overlapping text shape and add link
-        pass
+        """Add a hyperlink to the slide by finding overlapping text shapes."""
+        if not hyperlink.url:
+            return
+        
+        # Find text shapes that overlap with hyperlink bbox
+        # This is a simplified approach - finds first match
+        hbbox = hyperlink.bbox
+        
+        for shape in slide.shapes:
+            if not hasattr(shape, "text_frame"):
+                continue
+            
+            # Check if shape overlaps with hyperlink area
+            shape_bbox = (
+                shape.left / 914400 * 72,  # EMU to points
+                shape.top / 914400 * 72,
+                (shape.left + shape.width) / 914400 * 72,
+                (shape.top + shape.height) / 914400 * 72,
+            )
+            
+            # Simple overlap check
+            if (hbbox[0] <= shape_bbox[2] and hbbox[2] >= shape_bbox[0] and
+                hbbox[1] <= shape_bbox[3] and hbbox[3] >= shape_bbox[1]):
+                
+                # Found overlapping shape - add hyperlink to text
+                try:
+                    for paragraph in shape.text_frame.paragraphs:
+                        for run in paragraph.runs:
+                            run.hyperlink.address = hyperlink.url
+                            break
+                except Exception:
+                    pass
+                break
 
     def _generate_report(
         self,
