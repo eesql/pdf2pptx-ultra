@@ -30,6 +30,7 @@ class ConversionResult:
     page_count: int
     text_count: int = 0
     image_count: int = 0
+    table_count: int = 0
     hyperlink_count: int = 0
     warnings: list[str] = None
     report: str = ""
@@ -59,6 +60,7 @@ class PPTXBuilder:
 
         text_count = 0
         image_count = 0
+        table_count = 0
         hyperlink_count = 0
         warnings = []
 
@@ -68,6 +70,11 @@ class PPTXBuilder:
             
             # Add background
             self._add_background(slide, page_content)
+            
+            # Add tables (before text to handle layout)
+            for table_block in page_content.table_blocks:
+                self._add_table(slide, table_block, page_content)
+                table_count += 1
             
             # Add text blocks
             for text_block in page_content.text_blocks:
@@ -90,7 +97,7 @@ class PPTXBuilder:
 
         # Generate report
         report = self._generate_report(
-            pdf_doc, output_path, text_count, image_count, hyperlink_count, warnings
+            pdf_doc, output_path, text_count, image_count, table_count, hyperlink_count, warnings
         )
 
         return ConversionResult(
@@ -99,6 +106,7 @@ class PPTXBuilder:
             page_count=len(pdf_doc.pages),
             text_count=text_count,
             image_count=image_count,
+            table_count=table_count,
             hyperlink_count=hyperlink_count,
             warnings=warnings,
             report=report,
@@ -202,6 +210,42 @@ class PPTXBuilder:
             # Log warning but continue
             pass
 
+    def _add_table(
+        self, slide, table_block: "TableBlock", page_content: PageContent
+    ) -> None:
+        """Add a table to the slide."""
+        from pdf2pptx.parser import TableBlock
+        
+        if not table_block.rows:
+            return
+        
+        rows = len(table_block.rows)
+        cols = max(len(row) for row in table_block.rows) if table_block.rows else 0
+        
+        if rows == 0 or cols == 0:
+            return
+
+        # Convert PDF coordinates to PPT coordinates
+        left = Emu(int(table_block.bbox[0] * 914400 / 72))
+        top = Emu(int(table_block.bbox[1] * 914400 / 72))
+        width = Emu(int((table_block.bbox[2] - table_block.bbox[0]) * 914400 / 72))
+        height = Emu(int((table_block.bbox[3] - table_block.bbox[1]) * 914400 / 72))
+
+        try:
+            # Create table shape
+            table_shape = slide.shapes.add_table(rows, cols, left, top, width, height)
+            table = table_shape.table
+            
+            # Fill in table data
+            for row_idx, row_data in enumerate(table_block.rows):
+                for col_idx, cell_text in enumerate(row_data):
+                    if col_idx < cols and row_idx < rows:
+                        cell = table.cell(row_idx, col_idx)
+                        cell.text = str(cell_text) if cell_text else ""
+        except Exception:
+            # If table creation fails, skip this table
+            pass
+
     def _add_hyperlink(
         self, slide, hyperlink: HyperlinkBlock, page_content: PageContent
     ) -> None:
@@ -217,6 +261,7 @@ class PPTXBuilder:
         output_path: Path,
         text_count: int,
         image_count: int,
+        table_count: int,
         hyperlink_count: int,
         warnings: list[str],
     ) -> str:
@@ -230,6 +275,7 @@ class PPTXBuilder:
             f"",
             f"## 元素统计",
             f"- 文本框: {text_count} 个",
+            f"- 表格: {table_count} 个",
             f"- 图片: {image_count} 张",
             f"- 超链接: {hyperlink_count} 个",
         ]

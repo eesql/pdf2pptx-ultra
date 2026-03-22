@@ -105,6 +105,9 @@ class PDFParser:
             height=page.rect.height,
         )
 
+        # Extract tables first (to exclude table text from text extraction)
+        page_content.table_blocks = self._extract_tables(page, page_num)
+        
         # Extract text blocks with formatting
         page_content.text_blocks = self._extract_text(page, page_num)
         
@@ -179,6 +182,34 @@ class PDFParser:
                     ))
             except Exception:
                 pass
+        
+        return blocks
+
+    def _extract_tables(self, page: fitz.Page, page_num: int) -> list[TableBlock]:
+        """Extract tables from the page using PyMuPDF's find_tables."""
+        blocks = []
+        
+        try:
+            # PyMuPDF 1.23+ has find_tables method
+            tables = page.find_tables()
+            
+            for table in tables:
+                # Extract table content
+                extracted = table.extract()
+                if extracted:
+                    blocks.append(TableBlock(
+                        rows=extracted,
+                        bbox=(
+                            table.bbox[0],
+                            table.bbox[1],
+                            table.bbox[2],
+                            table.bbox[3],
+                        ),
+                        page_num=page_num,
+                    ))
+        except Exception:
+            # find_tables may not be available in older versions
+            pass
         
         return blocks
 
