@@ -110,7 +110,8 @@ class PDFParser:
         
         if is_image_page and use_ocr:
             # Try OCR for scanned pages
-            page_content.text_blocks = self._ocr_page(page, page_num)
+            text_blocks, warnings = self._ocr_page(page, page_num)
+            page_content.text_blocks = text_blocks
             # Keep the page image as background
             page_content.image_blocks = self._extract_images(page, page_num)
         else:
@@ -292,49 +293,109 @@ class PDFParser:
         return len(text) == 0 and len(images) > 0
 
     def _ocr_page(
-        self, page: fitz.Page, page_num: int, dpi: int = 200
-    ) -> list[TextBlock]:
+        self,
+        page: fitz.Page,
+        page_num: int,
+        dpi: int = 300,
+        min_confidence: int = 60,
+        languages: list[str] | None = None,
+        preprocess: bool = True,
+    ) -> tuple[list[TextBlock], list[str]]:
         """
-        Perform OCR on an image-based page.
-        
-        Requires pytesseract and tesseract-ocr to be installed.
+        Perform OCR on an image-based page with enhanced quality.
+
+        Args:
+            page: PDF page object
+            page_num: Page number
+            dpi: Resolution for rendering (default 300, higher = better quality)
+            min_confidence: Minimum confidence threshold (0-100)
+            languages: List of language codes for OCR (e.g., ['eng', 'chi_sim'])
+            preprocess: Whether to apply image preprocessing
+
+        Returns:
+            Tuple of (text blocks, warnings)
         """
         blocks = []
-        
+        warnings = []
+
         try:
             import pytesseract
-            from PIL import Image
+            from PIL import Image, ImageEnhance, ImageFilter
             import io
-            
-            # Render page to image
+
+            # Render page to image at high DPI
             mat = fitz.Matrix(dpi / 72, dpi / 72)
             pix = page.get_pixmap(matrix=mat)
             img_data = pix.tobytes("png")
-            
+
             # Open with PIL
             img = Image.open(io.BytesIO(img_data))
-            
-            # Perform OCR
+
+            # Apply preprocessing for better OCR quality
+            if preprocess:
+                # Convert to RGB if necessary
+                if img.mode != 'RGB':
+                    img = img.convert('RGB')
+
+                # Enhance contrast
+                enhancer = ImageEnhance.Contrast(img)
+                img = enhancer.enhance(1.3)
+
+                # Sharpen the image
+                img = img.filter(ImageFilter.SHARPEN)
+
+            # Determine language settings
+            if languages is None:
+                lang = 'eng'
+            else:
+                lang = '+'.join(languages)
+
+            # OCR configuration
+            # --oem 3: Use LSTM OCR engine
+            # --psm 6: Assume uniform block of text
+            ocr_config = r'--oem 3 --psm 6'
+
+            # Perform OCR with confidence data
             data = pytesseract.image_to_data(
-                img, output_type=pytesseract.Output.DICT
+                img,
+                lang=lang,
+                config=ocr_config,
+                output_type=pytesseract.Output.DICT
             )
-            
-            # Extract text blocks with positions
+
+            # Extract text blocks with positions and confidence filtering
             n_boxes = len(data['text'])
+            low_confidence_count = 0
+
             for i in range(n_boxes):
                 text = data['text'][i].strip()
                 if not text:
                     continue
-                
+
+                # Get confidence
+                conf = int(data['conf'][i]) if data['conf'][i] != '-1' else 0
+
+                # Filter low confidence results
+                if conf < min_confidence:
+                    low_confidence_count += 1
+                    warnings.append(
+                        f"Page {page_num + 1}: Low confidence ({conf}%) for '{text[:30]}...'"
+                    )
+                    continue
+
                 # Convert pixel coordinates to PDF points
                 x = data['left'][i] / dpi * 72
                 y = data['top'][i] / dpi * 72
                 w = data['width'][i] / dpi * 72
                 h = data['height'][i] / dpi * 72
-                
+
+                # Skip invalid bounding boxes
+                if w <= 0 or h <= 0:
+                    continue
+
                 # Get font size from height
-                font_size = h * 0.8  # Approximate
-                
+                font_size = max(1, min(4000, h * 0.8))
+
                 blocks.append(TextBlock(
                     text=text,
                     bbox=(x, y, x + w, y + h),
@@ -343,12 +404,15 @@ class PDFParser:
                     font_color=(0, 0, 0),
                     page_num=page_num,
                 ))
-                
+
+            if low_confidence_count > 0:
+                warnings.insert(0,
+                    f"Page {page_num + 1}: {low_confidence_count} low confidence results filtered"
+                )
+
         except ImportError:
-            # OCR dependencies not available
-            pass
-        except Exception:
-            # OCR failed
-            pass
-        
-        return blocks
+            warnings.append("OCR dependencies not installed. Install pytesseract.")
+        except Exception as e:
+            warnings.append(f"OCR failed on page {page_num + 1}: {str(e)}")
+
+        return blocks, warnings
