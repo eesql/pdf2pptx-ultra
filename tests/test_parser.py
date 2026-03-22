@@ -1,9 +1,9 @@
 """Tests for PDF parser."""
 
-import pytest
-from pathlib import Path
 
-from pdf2pptx.parser import PDFParser, PDFDocument, PageContent
+import pytest
+
+from pdf2pptx.parser import PDFParser
 
 
 class TestPDFParser:

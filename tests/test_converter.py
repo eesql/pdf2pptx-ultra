@@ -1,10 +1,9 @@
 """Tests for pdf2pptx-ultra converter."""
 
-import pytest
-from pathlib import Path
 
-from pdf2pptx import Converter, Config
-from pdf2pptx.converter import ConversionResult
+import pytest
+
+from pdf2pptx import Config, Converter
 
 
 class TestConfig:
@@ -21,7 +20,7 @@ class TestConfig:
         """Test configuration from environment variables."""
         monkeypatch.setenv("PDF2PPTX_DPI", "600")
         monkeypatch.setenv("PDF2PPTX_AI_CHART", "true")
-        
+
         config = Config.from_env()
         assert config.conversion.dpi == 600
         assert config.conversion.enable_ai_chart == True

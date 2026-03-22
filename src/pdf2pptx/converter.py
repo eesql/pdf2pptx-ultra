@@ -2,12 +2,12 @@
 Core converter module that orchestrates PDF to PPTX conversion.
 """
 
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
+from pdf2pptx.builder import ConversionResult, PPTXBuilder
 from pdf2pptx.config import Config
 from pdf2pptx.parser import PDFParser
-from pdf2pptx.builder import PPTXBuilder, ConversionResult
 
 
 class Converter:
@@ -34,10 +34,10 @@ class Converter:
             ConversionResult with details about the conversion
         """
         pdf_path = Path(pdf_path)
-        
+
         if not pdf_path.exists():
             raise FileNotFoundError(f"PDF file not found: {pdf_path}")
-        
+
         if output_path is None:
             output_path = pdf_path.with_suffix(".pptx")
         else:
@@ -45,10 +45,10 @@ class Converter:
 
         # Parse PDF
         pdf_doc = self.parser.parse(pdf_path)
-        
+
         # Build PPTX
         result = self.builder.build(pdf_doc, output_path)
-        
+
         return result
 
     def convert_batch(
@@ -68,12 +68,12 @@ class Converter:
         """
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
-        
+
         results = []
         for pdf_file in pdf_files:
             pdf_path = Path(pdf_file)
             output_path = output_dir / pdf_path.with_suffix(".pptx").name
-            
+
             try:
                 result = self.convert(pdf_path, output_path)
             except Exception as e:
@@ -83,9 +83,9 @@ class Converter:
                     page_count=0,
                     warnings=[str(e)],
                 )
-            
+
             results.append(result)
-        
+
         return results
 
     def convert_iter(
@@ -100,11 +100,11 @@ class Converter:
         """
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
-        
+
         for pdf_file in pdf_files:
             pdf_path = Path(pdf_file)
             output_path = output_dir / pdf_path.with_suffix(".pptx").name
-            
+
             try:
                 result = self.convert(pdf_path, output_path)
             except Exception as e:
@@ -114,5 +114,5 @@ class Converter:
                     page_count=0,
                     warnings=[str(e)],
                 )
-            
+
             yield result

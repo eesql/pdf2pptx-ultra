@@ -7,6 +7,7 @@ and extract data for reconstruction in PowerPoint.
 
 from dataclasses import dataclass
 from typing import Optional
+
 import structlog
 
 logger = structlog.get_logger()
@@ -23,10 +24,10 @@ class ChartInfo:
 
 class ChartRecognizer:
     """Recognize charts in images using computer vision."""
-    
+
     SUPPORTED_TYPES = [
         "bar",
-        "line", 
+        "line",
         "pie",
         "scatter",
         "area",
@@ -66,30 +67,30 @@ class ChartRecognizer:
             # Decode image
             nparr = self.np.frombuffer(image_data, self.np.uint8)
             img = self.cv2.imdecode(nparr, self.cv2.IMREAD_COLOR)
-            
+
             if img is None:
                 return None
 
             # Simple heuristics for chart detection
             # In a real implementation, this would use ML models
-            
+
             # Check for common chart patterns
             gray = self.cv2.cvtColor(img, self.cv2.COLOR_BGR2GRAY)
-            
+
             # Detect edges
             edges = self.cv2.Canny(gray, 50, 150)
-            
+
             # Count lines (potential axes)
             lines = self.cv2.HoughLinesP(
                 edges, 1, self.np.pi / 180,
                 threshold=100, minLineLength=50, maxLineGap=10
             )
-            
+
             if lines is not None and len(lines) > 2:
                 # Likely has axes - could be a chart
                 # Determine chart type based on shape analysis
                 chart_type = self._classify_chart(img, edges)
-                
+
                 return ChartInfo(
                     chart_type=chart_type,
                     bbox=(0, 0, img.shape[1], img.shape[0]),
@@ -106,17 +107,17 @@ class ChartRecognizer:
         """Classify the type of chart based on visual features."""
         # Placeholder implementation
         # Real implementation would use ML or sophisticated heuristics
-        
+
         # Check for circular shapes (pie chart)
         circles = self.cv2.HoughCircles(
             self.cv2.cvtColor(img, self.cv2.COLOR_BGR2GRAY),
             self.cv2.HOUGH_GRADIENT, 1, 20,
             param1=50, param2=30, minRadius=50, maxRadius=300
         )
-        
+
         if circles is not None and len(circles) > 0:
             return "pie"
-        
+
         # Default to bar chart
         return "bar"
 

@@ -9,8 +9,8 @@ Features:
 - Optional AI chart recognition
 """
 
-from pdf2pptx.converter import Converter
 from pdf2pptx.config import Config
+from pdf2pptx.converter import Converter
 
 __version__ = "0.1.0"
 __author__ = "pdf2pptx-ultra team"

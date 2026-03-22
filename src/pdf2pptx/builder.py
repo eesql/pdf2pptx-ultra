@@ -5,21 +5,19 @@ PPTX building module using python-pptx.
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
-from typing import Any
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.util import Emu, Inches, Pt
 
-from pdf2pptx.parser import (
-    PDFDocument,
-    PageContent,
-    TextBlock,
-    ImageBlock,
-    HyperlinkBlock,
-)
 from pdf2pptx.config import Config
+from pdf2pptx.parser import (
+    HyperlinkBlock,
+    ImageBlock,
+    PageContent,
+    PDFDocument,
+    TextBlock,
+)
 
 
 @dataclass
@@ -34,7 +32,7 @@ class ConversionResult:
     hyperlink_count: int = 0
     warnings: list[str] = None
     report: str = ""
-    
+
     def __post_init__(self):
         if self.warnings is None:
             self.warnings = []
@@ -49,10 +47,10 @@ class PPTXBuilder:
     def build(self, pdf_doc: PDFDocument, output_path: str | Path) -> ConversionResult:
         """Build a PPTX file from a parsed PDF document."""
         output_path = Path(output_path)
-        
+
         # Create presentation with same dimensions as first page
         prs = Presentation()
-        
+
         if pdf_doc.pages:
             first_page = pdf_doc.pages[0]
             prs.slide_width = Emu(int(first_page.width * 914400 / 72))  # Points to EMU
@@ -67,25 +65,25 @@ class PPTXBuilder:
         # Process each page
         for page_content in pdf_doc.pages:
             slide = self._create_slide(prs, page_content)
-            
+
             # Add background
             self._add_background(slide, page_content)
-            
+
             # Add tables (before text to handle layout)
             for table_block in page_content.table_blocks:
                 self._add_table(slide, table_block, page_content)
                 table_count += 1
-            
+
             # Add text blocks
             for text_block in page_content.text_blocks:
                 self._add_text_box(slide, text_block, page_content)
                 text_count += 1
-            
+
             # Add images
             for image_block in page_content.image_blocks:
                 self._add_image(slide, image_block, page_content)
                 image_count += 1
-            
+
             # Add hyperlinks
             for hyperlink in page_content.hyperlink_blocks:
                 self._add_hyperlink(slide, hyperlink, page_content)
@@ -160,7 +158,7 @@ class PPTXBuilder:
         # Set font properties
         if text_block.font_size:
             p.font.size = Pt(text_block.font_size)
-        
+
         if text_block.font_name:
             # Apply font fallback chain
             font_name = self._resolve_font(text_block.font_name)
@@ -174,7 +172,7 @@ class PPTXBuilder:
         """Resolve font name with intelligent fallback chain."""
         if not original_font:
             return self.config.fonts.fallback_chain[0]
-        
+
         # Common font mappings (PDF names -> Windows/Office names)
         font_mappings = {
             # Serif fonts
@@ -183,7 +181,7 @@ class PPTXBuilder:
             "Times-Italic": "Times New Roman",
             "Times-BoldItalic": "Times New Roman",
             "TimesNewRoman": "Times New Roman",
-            
+
             # Sans-serif fonts
             "Helvetica": "Arial",
             "Helvetica-Bold": "Arial",
@@ -191,14 +189,14 @@ class PPTXBuilder:
             "Helvetica-BoldOblique": "Arial",
             "Arial": "Arial",
             "ArialMT": "Arial",
-            
+
             # Monospace fonts
             "Courier": "Courier New",
             "Courier-Bold": "Courier New",
             "Courier-Oblique": "Courier New",
             "Courier-BoldOblique": "Courier New",
             "CourierNew": "Courier New",
-            
+
             # CJK fonts
             "SimSun": "SimSun",
             "宋体": "SimSun",
@@ -209,14 +207,14 @@ class PPTXBuilder:
             "PingFang-SC": "Microsoft YaHei",
             "PingFang-TC": "Microsoft YaHei",
         }
-        
+
         # Check mappings first
         if original_font in font_mappings:
             return font_mappings[original_font]
-        
+
         # Check if font name contains known keywords
         font_lower = original_font.lower()
-        
+
         if "times" in font_lower or "serif" in font_lower:
             return "Times New Roman"
         if "helvetica" in font_lower or "arial" in font_lower:
@@ -229,11 +227,11 @@ class PPTXBuilder:
             return "SimHei"
         if "yahei" in font_lower or "雅黑" in original_font:
             return "Microsoft YaHei"
-        
+
         # Use fallback chain
         for font in self.config.fonts.fallback_chain:
             return font
-        
+
         return original_font
 
     def _add_image(
@@ -261,7 +259,7 @@ class PPTXBuilder:
             slide.shapes.add_picture(
                 image_stream, left, top, width=width, height=height
             )
-        except Exception as e:
+        except Exception:
             # Log warning but continue
             pass
 
@@ -269,14 +267,13 @@ class PPTXBuilder:
         self, slide, table_block: "TableBlock", page_content: PageContent
     ) -> None:
         """Add a table to the slide."""
-        from pdf2pptx.parser import TableBlock
-        
+
         if not table_block.rows:
             return
-        
+
         rows = len(table_block.rows)
         cols = max(len(row) for row in table_block.rows) if table_block.rows else 0
-        
+
         if rows == 0 or cols == 0:
             return
 
@@ -290,7 +287,7 @@ class PPTXBuilder:
             # Create table shape
             table_shape = slide.shapes.add_table(rows, cols, left, top, width, height)
             table = table_shape.table
-            
+
             # Fill in table data
             for row_idx, row_data in enumerate(table_block.rows):
                 for col_idx, cell_text in enumerate(row_data):
@@ -307,15 +304,15 @@ class PPTXBuilder:
         """Add a hyperlink to the slide by finding overlapping text shapes."""
         if not hyperlink.url:
             return
-        
+
         # Find text shapes that overlap with hyperlink bbox
         # This is a simplified approach - finds first match
         hbbox = hyperlink.bbox
-        
+
         for shape in slide.shapes:
             if not hasattr(shape, "text_frame"):
                 continue
-            
+
             # Check if shape overlaps with hyperlink area
             shape_bbox = (
                 shape.left / 914400 * 72,  # EMU to points
@@ -323,11 +320,11 @@ class PPTXBuilder:
                 (shape.left + shape.width) / 914400 * 72,
                 (shape.top + shape.height) / 914400 * 72,
             )
-            
+
             # Simple overlap check
             if (hbbox[0] <= shape_bbox[2] and hbbox[2] >= shape_bbox[0] and
                 hbbox[1] <= shape_bbox[3] and hbbox[3] >= shape_bbox[1]):
-                
+
                 # Found overlapping shape - add hyperlink to text
                 try:
                     for paragraph in shape.text_frame.paragraphs:
@@ -350,25 +347,25 @@ class PPTXBuilder:
     ) -> str:
         """Generate a conversion report."""
         report_lines = [
-            f"# 转换报告",
-            f"",
-            f"## 概览",
+            "# 转换报告",
+            "",
+            "## 概览",
             f"- 输入: {pdf_doc.file_path} ({pdf_doc.page_count} 页)",
             f"- 输出: {output_path} ({pdf_doc.page_count} 页)",
-            f"",
-            f"## 元素统计",
+            "",
+            "## 元素统计",
             f"- 文本框: {text_count} 个",
             f"- 表格: {table_count} 个",
             f"- 图片: {image_count} 张",
             f"- 超链接: {hyperlink_count} 个",
         ]
-        
+
         if warnings:
             report_lines.extend([
-                f"",
-                f"## 警告",
+                "",
+                "## 警告",
             ])
             for warning in warnings:
                 report_lines.append(f"- {warning}")
-        
+
         return "\n".join(report_lines)

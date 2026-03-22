@@ -10,7 +10,7 @@ from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
-from pdf2pptx import Converter, Config
+from pdf2pptx import Config, Converter
 
 console = Console()
 
@@ -49,7 +49,7 @@ def convert(
     cfg = Config()
     if config:
         cfg = Config.from_yaml(config)
-    
+
     # Override with CLI options
     if high_quality:
         cfg.conversion.dpi = 600
@@ -65,21 +65,21 @@ def convert(
         console=console,
     ) as progress:
         task = progress.add_task("Converting PDF to PPTX...", total=None)
-        
+
         converter = Converter(config=cfg)
         result = converter.convert(input_path, output_path)
-        
+
         progress.remove_task(task)
 
     # Show result
     if result.success:
         console.print(f"[green]✓[/green] Converted: {result.output_path}")
         console.print(f"  Pages: {result.page_count}, Text blocks: {result.text_count}")
-        
+
         if report:
             console.print("\n" + result.report)
     else:
-        console.print(f"[red]✗[/red] Conversion failed")
+        console.print("[red]✗[/red] Conversion failed")
         for warning in result.warnings:
             console.print(f"  [yellow]Warning:[/yellow] {warning}")
 
@@ -103,7 +103,7 @@ def batch(
 
     # Find PDF files
     pdf_files = list(input_path.glob("*.pdf"))
-    
+
     if not pdf_files:
         console.print("[yellow]No PDF files found[/yellow]")
         return
@@ -118,10 +118,10 @@ def batch(
 
     # Run batch conversion
     converter = Converter(config=cfg)
-    
+
     with Progress(console=console) as progress:
         task = progress.add_task("Converting...", total=len(pdf_files))
-        
+
         results = []
         for pdf_file in pdf_files:
             out_file = output_path / pdf_file.with_suffix(".pptx").name
@@ -142,7 +142,7 @@ def batch(
     table.add_column("File", style="cyan")
     table.add_column("Status", style="green")
     table.add_column("Pages", justify="right")
-    
+
     success_count = 0
     for result in results:
         status = "[green]✓[/green]" if result.success else "[red]✗[/red]"
@@ -153,7 +153,7 @@ def batch(
             status,
             str(result.page_count),
         )
-    
+
     console.print(table)
     console.print(f"\n[green]{success_count}[/green]/{len(results)} conversions successful")
 

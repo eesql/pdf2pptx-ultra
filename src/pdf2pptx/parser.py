@@ -82,7 +82,7 @@ class PDFParser:
             raise FileNotFoundError(f"PDF file not found: {pdf_path}")
 
         doc = fitz.open(str(pdf_path))
-        
+
         pdf_doc = PDFDocument(
             file_path=str(pdf_path),
             page_count=doc.page_count,
@@ -107,16 +107,16 @@ class PDFParser:
 
         # Extract tables first (to exclude table text from text extraction)
         page_content.table_blocks = self._extract_tables(page, page_num)
-        
+
         # Extract text blocks with formatting
         page_content.text_blocks = self._extract_text(page, page_num)
-        
+
         # Extract images
         page_content.image_blocks = self._extract_images(page, page_num)
-        
+
         # Extract hyperlinks
         page_content.hyperlink_blocks = self._extract_hyperlinks(page, page_num)
-        
+
         # Extract background
         page_content.background_type, page_content.background_data = \
             self._extract_background(page)
@@ -126,26 +126,26 @@ class PDFParser:
     def _extract_text(self, page: fitz.Page, page_num: int) -> list[TextBlock]:
         """Extract text blocks with font information."""
         blocks = []
-        
+
         # Use get_text with dict format for detailed info
         text_dict = page.get_text("dict", flags=fitz.TEXT_PRESERVE_WHITESPACE)
-        
+
         for block in text_dict.get("blocks", []):
             if block.get("type") != 0:  # Skip non-text blocks
                 continue
-                
+
             for line in block.get("lines", []):
                 for span in line.get("spans", []):
                     text = span.get("text", "").strip()
                     if not text:
                         continue
-                    
+
                     # Extract color (RGB)
                     color = span.get("color", 0)
                     r = (color >> 16) & 0xFF
                     g = (color >> 8) & 0xFF
                     b = color & 0xFF
-                    
+
                     blocks.append(TextBlock(
                         text=text,
                         bbox=(
@@ -159,18 +159,18 @@ class PDFParser:
                         font_color=(r, g, b),
                         page_num=page_num,
                     ))
-        
+
         return blocks
 
     def _extract_images(self, page: fitz.Page, page_num: int) -> list[ImageBlock]:
         """Extract images from the page."""
         blocks = []
-        
+
         image_list = page.get_images(full=True)
-        
+
         for img_index, img_info in enumerate(image_list):
             xref = img_info[0]
-            
+
             try:
                 base_image = page.parent.extract_image(xref)
                 if base_image:
@@ -182,17 +182,17 @@ class PDFParser:
                     ))
             except Exception:
                 pass
-        
+
         return blocks
 
     def _extract_tables(self, page: fitz.Page, page_num: int) -> list[TableBlock]:
         """Extract tables from the page using PyMuPDF's find_tables."""
         blocks = []
-        
+
         try:
             # PyMuPDF 1.23+ has find_tables method
             tables = page.find_tables()
-            
+
             for table in tables:
                 # Extract table content
                 extracted = table.extract()
@@ -210,7 +210,7 @@ class PDFParser:
         except Exception:
             # find_tables may not be available in older versions
             pass
-        
+
         return blocks
 
     def _extract_hyperlinks(
@@ -218,27 +218,27 @@ class PDFParser:
     ) -> list[HyperlinkBlock]:
         """Extract hyperlinks from the page."""
         blocks = []
-        
+
         link_list = page.get_links()
-        
+
         for link in link_list:
             if link.get("kind") != fitz.LINK_URI:
                 continue
-            
+
             uri = link.get("uri", "")
             if not uri:
                 continue
-            
+
             # Get link area
             rect = link.get("from", fitz.Rect())
-            
+
             blocks.append(HyperlinkBlock(
                 text="",  # Will be filled by text extraction
                 url=uri,
                 bbox=(rect.x0, rect.y0, rect.x1, rect.y1),
                 page_num=page_num,
             ))
-        
+
         return blocks
 
     def _extract_background(
@@ -247,7 +247,7 @@ class PDFParser:
         """Extract page background type and data."""
         # Check for solid background
         drawings = page.get_drawings()
-        
+
         if not drawings:
             return ("none", None)
 
@@ -256,7 +256,7 @@ class PDFParser:
             if d.get("rect") and d.get("fill"):
                 rect = d["rect"]
                 fill = d["fill"]
-                
+
                 # Check if it covers most of the page
                 if (rect.width >= page.rect.width * 0.9 and
                     rect.height >= page.rect.height * 0.9):

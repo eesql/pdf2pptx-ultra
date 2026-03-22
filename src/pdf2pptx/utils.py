@@ -3,7 +3,6 @@ Utility functions for pdf2pptx-ultra.
 """
 
 from pathlib import Path
-from typing import Any
 
 
 def ensure_dir(path: str | Path) -> Path:
@@ -63,16 +62,16 @@ def safe_filename(name: str) -> str:
 
 class Timer:
     """Simple timer context manager."""
-    
+
     def __init__(self):
         self.elapsed: float = 0.0
         self._start: float = 0.0
-    
+
     def __enter__(self):
         import time
         self._start = time.perf_counter()
         return self
-    
+
     def __exit__(self, *args):
         import time
         self.elapsed = time.perf_counter() - self._start
