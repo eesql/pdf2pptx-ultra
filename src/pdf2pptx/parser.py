@@ -97,7 +97,7 @@ class PDFParser:
         doc.close()
         return pdf_doc
 
-    def _parse_page(self, page: fitz.Page, page_num: int) -> PageContent:
+    def _parse_page(self, page: fitz.Page, page_num: int, use_ocr: bool = True) -> PageContent:
         """Parse a single PDF page."""
         page_content = PageContent(
             page_num=page_num,
@@ -105,21 +105,31 @@ class PDFParser:
             height=page.rect.height,
         )
 
-        # Extract tables first (to exclude table text from text extraction)
-        page_content.table_blocks = self._extract_tables(page, page_num)
+        # Check if this is an image-based page (scanned PDF)
+        is_image_page = self._is_image_page(page)
+        
+        if is_image_page and use_ocr:
+            # Try OCR for scanned pages
+            page_content.text_blocks = self._ocr_page(page, page_num)
+            # Keep the page image as background
+            page_content.image_blocks = self._extract_images(page, page_num)
+        else:
+            # Normal text-based PDF
+            # Extract tables first (to exclude table text from text extraction)
+            page_content.table_blocks = self._extract_tables(page, page_num)
 
-        # Extract text blocks with formatting
-        page_content.text_blocks = self._extract_text(page, page_num)
+            # Extract text blocks with formatting
+            page_content.text_blocks = self._extract_text(page, page_num)
 
-        # Extract images
-        page_content.image_blocks = self._extract_images(page, page_num)
+            # Extract images
+            page_content.image_blocks = self._extract_images(page, page_num)
 
-        # Extract hyperlinks
-        page_content.hyperlink_blocks = self._extract_hyperlinks(page, page_num)
+            # Extract hyperlinks
+            page_content.hyperlink_blocks = self._extract_hyperlinks(page, page_num)
 
-        # Extract background
-        page_content.background_type, page_content.background_data = \
-            self._extract_background(page)
+            # Extract background
+            page_content.background_type, page_content.background_data = \
+                self._extract_background(page)
 
         return page_content
 
@@ -272,3 +282,73 @@ class PDFParser:
         mat = fitz.Matrix(dpi / 72, dpi / 72)
         pix = page.get_pixmap(matrix=mat)
         return pix.tobytes("png")
+
+    def _is_image_page(self, page: fitz.Page) -> bool:
+        """Check if a page is an image-based page (scanned PDF)."""
+        text = page.get_text().strip()
+        images = page.get_images()
+        
+        # If no text but has large image, it's likely a scanned page
+        return len(text) == 0 and len(images) > 0
+
+    def _ocr_page(
+        self, page: fitz.Page, page_num: int, dpi: int = 200
+    ) -> list[TextBlock]:
+        """
+        Perform OCR on an image-based page.
+        
+        Requires pytesseract and tesseract-ocr to be installed.
+        """
+        blocks = []
+        
+        try:
+            import pytesseract
+            from PIL import Image
+            import io
+            
+            # Render page to image
+            mat = fitz.Matrix(dpi / 72, dpi / 72)
+            pix = page.get_pixmap(matrix=mat)
+            img_data = pix.tobytes("png")
+            
+            # Open with PIL
+            img = Image.open(io.BytesIO(img_data))
+            
+            # Perform OCR
+            data = pytesseract.image_to_data(
+                img, output_type=pytesseract.Output.DICT
+            )
+            
+            # Extract text blocks with positions
+            n_boxes = len(data['text'])
+            for i in range(n_boxes):
+                text = data['text'][i].strip()
+                if not text:
+                    continue
+                
+                # Convert pixel coordinates to PDF points
+                x = data['left'][i] / dpi * 72
+                y = data['top'][i] / dpi * 72
+                w = data['width'][i] / dpi * 72
+                h = data['height'][i] / dpi * 72
+                
+                # Get font size from height
+                font_size = h * 0.8  # Approximate
+                
+                blocks.append(TextBlock(
+                    text=text,
+                    bbox=(x, y, x + w, y + h),
+                    font_name="Arial",  # Default font for OCR
+                    font_size=font_size,
+                    font_color=(0, 0, 0),
+                    page_num=page_num,
+                ))
+                
+        except ImportError:
+            # OCR dependencies not available
+            pass
+        except Exception:
+            # OCR failed
+            pass
+        
+        return blocks

@@ -157,7 +157,9 @@ class PPTXBuilder:
 
         # Set font properties
         if text_block.font_size:
-            p.font.size = Pt(text_block.font_size)
+            # PPT requires font size in range 1-4000 pt (100-400000 EMU)
+            font_size = max(1, min(4000, text_block.font_size))
+            p.font.size = Pt(font_size)
 
         if text_block.font_name:
             # Apply font fallback chain
