@@ -118,7 +118,10 @@ class PPTXBuilder:
         if bg_type == "solid" and bg_data:
             # Set solid background color
             if isinstance(bg_data, (tuple, list)) and len(bg_data) >= 3:
-                r, g, b = bg_data[:3]
+                # Ensure RGB values are integers 0-255
+                r = int(max(0, min(255, bg_data[0])))
+                g = int(max(0, min(255, bg_data[1])))
+                b = int(max(0, min(255, bg_data[2])))
                 slide.background.fill.solid()
                 slide.background.fill.fore_color.rgb = RGBColor(r, g, b)
         elif bg_type == "image" and bg_data:
